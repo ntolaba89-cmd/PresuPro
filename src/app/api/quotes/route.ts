@@ -1,8 +1,10 @@
+
 // @polsia:user-owned — quote creation endpoint.
 
 import 'server-only';
 
 import { NextResponse } from 'next/server';
+import { getAuthenticatedUser } from '@/lib/auth-server';
 import { createQuoteNumber, normalizeQuote, parseDateOnly } from '@/lib/business/quotes';
 import {
   type CreateQuoteInput,
@@ -17,14 +19,29 @@ function validationResponse(issues: Parameters<typeof quoteIssuesToFieldErrors>[
 }
 
 export async function POST(request: Request) {
+  // Verificar la sesión directamente en el servidor.
+  const user = await getAuthenticatedUser();
+
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Debes iniciar sesión para guardar un presupuesto.' },
+      { status: 401 },
+    );
+  }
+
   let body: unknown;
+
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: 'El cuerpo de la petición no es válido.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'El cuerpo de la petición no es válido.' },
+      { status: 400 },
+    );
   }
 
   const parsed = createQuoteSchema.safeParse(body);
+
   if (!parsed.success) {
     return validationResponse(parsed.error.issues);
   }
@@ -36,7 +53,8 @@ export async function POST(request: Request) {
   try {
     const quote = await prisma.quote.create({
       data: {
-        userId: input.userId,
+        // El propietario siempre se obtiene de la sesión verificada.
+        userId: user.id,
         quoteNumber: createQuoteNumber(quoteDate),
         quoteDate,
         validUntil: parseDateOnly(input.validUntil),
