@@ -1,6 +1,7 @@
+
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { createSupabaseServerClient } from '@/lib/supabase-server';
+import { getAuthenticatedUser } from '@/lib/auth-server';
 import { prisma } from '@/lib/db';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -15,16 +16,15 @@ export const metadata: Metadata = {
 };
 
 export default async function MisPresupuestosPage() {
-  const supabase = await createSupabaseServerClient();
-  const { data: { session } } = await supabase.auth.getSession();
+  const user = await getAuthenticatedUser();
 
-  if (!session) {
+  if (!user) {
     redirect('/login');
   }
 
-  // Buscamos los presupuestos del usuario en la base de datos
+  // Mostrar exclusivamente los presupuestos del usuario verificado.
   const quotes = await prisma.quote.findMany({
-    where: { userId: session.user.id },
+    where: { userId: user.id },
     orderBy: { createdAt: 'desc' },
     include: { items: true },
   });
